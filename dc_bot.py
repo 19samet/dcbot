@@ -4,6 +4,7 @@ Token:    BOT_TOKEN ortam değişkenine yazın.
 """
 import os
 import random
+from html import escape
 
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as M, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
@@ -138,13 +139,9 @@ SORULAR = {k: v.split("\n") for k, v in {"nd": ND, "nc": NC, "yd": YD, "yc": YC}
 def menu(d):
     s = d.get("seviye", 1)
     satirlar = [[B("Doğruluk", callback_data="nd"), B("Cesaretlik", callback_data="nc")]]
-    if len(d.get("onay", set())) >= 2:
-        satirlar.append([B("🔥 +18 Doğruluk", callback_data="yd"),
-                         B("🌶️ +18 Cesaretlik", callback_data="yc")])
-    else:
-        satirlar.append([B("✅ 18+ üstüyüm ve istiyorum", callback_data="onay")])
-    satirlar.append([B(f"Seviye: {s} (değiştir)", callback_data="seviye"),
-                     B("🛑 +18'i kapat", callback_data="dur")])
+    satirlar.append([B("🔥 +18 Doğruluk", callback_data="yd"),
+                     B("🌶️ +18 Cesaretlik", callback_data="yc")])
+    satirlar.append([B(f"Seviye: {s} (değiştir)", callback_data="seviye")])
     return M(satirlar)
 
 
@@ -152,7 +149,7 @@ async def basla(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ctx.chat_data.clear()
     await update.message.reply_text(
         "Doğruluk mu, cesaretlik mi? 💕\nPas her zaman serbest. "
-        "+18 için ikinizin de onay vermesi gerekir.",
+        "+18 bölümü yalnızca yetişkinler içindir.",
         reply_markup=menu(ctx.chat_data))
 
 
@@ -160,32 +157,23 @@ async def tikla(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q, d = update.callback_query, ctx.chat_data
     await q.answer()
     ad = q.from_user.first_name
-    if q.data == "onay":
-        d.setdefault("onay", set()).add(q.from_user.id)
-        metin = f"{ad} onayladı ({len(d['onay'])}/2)."
-    elif q.data == "dur":
-        d["onay"] = set()
-        metin = f"{ad} +18 bölümünü kapattı."
-    elif q.data == "seviye":
+    if q.data == "seviye":
         d["seviye"] = d.get("seviye", 1) % 3 + 1
         metin = f"Seviye {d['seviye']} seçildi."
     elif q.data in SORULAR:
-        if q.data.startswith("y") and len(d.get("onay", set())) < 2:
-            metin = "+18 için iki kişinin de onayı gerekiyor."
-        else:
-            s = d.get("seviye", 1)
-            tum = SORULAR[q.data][(s - 1) * 10:s * 10]
-            cikan = d.setdefault("cikan", set())
-            kalan = [x for x in tum if x not in cikan]
-            if not kalan:
-                cikan.difference_update(tum)
-                kalan = tum
-            soru = random.choice(kalan)
-            cikan.add(soru)
-            metin = f"{ad}, sıra sende:\n\n{soru}\n\n(İstemezsen pas de.)"
+        s = d.get("seviye", 1)
+        tum = SORULAR[q.data][(s - 1) * 10:s * 10]
+        cikan = d.setdefault("cikan", set())
+        kalan = [x for x in tum if x not in cikan]
+        if not kalan:
+            cikan.difference_update(tum)
+            kalan = tum
+        soru = random.choice(kalan)
+        cikan.add(soru)
+        metin = f"{escape(ad)}, sıra sende:\n\n<b>{soru}</b>\n\n(İstemezsen pas de.)"
     else:
         return
-    await q.message.reply_text(metin, reply_markup=menu(d))
+    await q.message.reply_text(metin, parse_mode="HTML", reply_markup=menu(d))
 
 
 def main():
